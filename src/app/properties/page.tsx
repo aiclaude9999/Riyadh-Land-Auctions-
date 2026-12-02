@@ -2,6 +2,7 @@
 import Link from 'next/link';
 import { Cover } from '@/components/Cover';
 import { GridSkeleton } from '@/components/Skeleton';
+import { PlacePicker } from '@/components/PlacePicker';
 import { PriceMark } from '@/components/AssetInsights';
 import { useEffect, useMemo, useState } from 'react';
 import { CompareBar, useCompare } from '@/components/compare';
@@ -10,7 +11,6 @@ import AssetInsights, { AssetNotes } from '@/components/AssetInsights';
 import { STATUS_STYLE, fmtArea, fmtMoney, formatRiyadh, propertyLabel, statusLabel, usageLabel } from '@/components/format';
 import { PROPERTY_LABELS, USAGE_LABELS } from '@/lib/normalize';
 
-const GEO = [{ v: 'riyadh_city', l: 'مدينة الرياض' }, { v: 'riyadh_region', l: 'منطقة الرياض' }, { v: 'all', l: 'كل المملكة' }];
 const SORTS = [{ v: 'ending', l: 'الأقرب انتهاءً' }, { v: 'newest', l: 'الأحدث' }, { v: 'price_asc', l: 'الأقل سعراً' }, { v: 'price_desc', l: 'الأعلى سعراً' }, { v: 'area_desc', l: 'الأكبر مساحة' }, { v: 'area_asc', l: 'الأصغر مساحة' }];
 const EMPTY = { q: '', usage: '', status: '', district: '', minArea: '', maxArea: '', minPrice: '', maxPrice: '' };
 
@@ -18,6 +18,7 @@ export default function PropertiesPage() {
   const cmp = useCompare();
   const [showF, setShowF] = useState(false);
   const [geo, setGeo] = useState('riyadh_city');
+  const [place, setPlace] = useState('');
   const [type, setType] = useState('');
   const [sort, setSort] = useState('ending');
   const [f, setF] = useState(EMPTY);
@@ -26,11 +27,11 @@ export default function PropertiesPage() {
   const [counts, setCounts] = useState<Record<string, number>>({});
 
   const qs = useMemo(() => {
-    const p = new URLSearchParams({ geo, sort, page: String(page), pageSize: '30' });
+    const p = new URLSearchParams({ geo, sort, page: String(page), pageSize: '30', ...(place && { place }) });
     if (type) p.set('propertyType', type);
     for (const [k, v] of Object.entries(f)) if (v) p.set(k, v);
     return p.toString();
-  }, [geo, type, sort, f, page]);
+  }, [geo, place, type, sort, f, page]);
 
   useEffect(() => {
     let alive = true;
@@ -53,12 +54,10 @@ export default function PropertiesPage() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold">الأصول العقارية</h1>
+          <h1 className="text-2xl font-bold">الأصول العقارية{place && <span className="muted font-semibold"> · {place.replace(/^(city|region):/, '')}</span>}</h1>
           <p className="muted text-xs">كل عقار معروض في المزادات (أرض، فيلا، عمارة…) بشكل مستقل، حسب موقع العقار نفسه</p>
         </div>
-        <div className="seg flex-wrap">
-          {GEO.map((g) => <button key={g.v} onClick={() => { setGeo(g.v); setPage(1); }} aria-pressed={geo === g.v}>{g.l}</button>)}
-        </div>
+        <PlacePicker kind="assets" geo={geo} place={place} onChange={(g, p) => { setGeo(g); setPlace(p); setPage(1); }} />
       </div>
 
       <div className="seg max-w-full flex-wrap" role="group" aria-label="نوع العقار">
@@ -92,7 +91,7 @@ export default function PropertiesPage() {
 
       {data?.items.length === 0 && <div className="card muted p-10 text-center">لا توجد عقارات مطابقة — جرّب توسيع النطاق أو تغيير الفلاتر.</div>}
       {!data && <GridSkeleton n={6} cover="aspect-[3/1] md:aspect-[21/9]" className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3" />}
-      <div key={`${geo}|${type}|${page}`} className="rise-list grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+      <div key={`${geo}|${place}|${type}|${page}`} className="rise-list grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
         {data?.items.map((x: any) => {
           const a = x.listing.auction;
           const img = x.images?.[0];

@@ -1,5 +1,6 @@
 'use client';
 import { GridSkeleton } from './Skeleton';
+import { PlacePicker } from './PlacePicker';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AuctionCard, type AuctionItem } from './AuctionCard';
 import { SOURCE_STATUS, catLabel, formatRiyadh, timeAgo } from './format';
@@ -11,11 +12,6 @@ const FOCUS: { v: Focus; label: string }[] = [
   { v: 'land', label: 'الأراضي' },
   { v: 'real_estate', label: 'كل العقارات' },
   { v: 'all', label: 'كل الأنواع' },
-];
-const GEO: { v: Geo; label: string }[] = [
-  { v: 'riyadh_city', label: 'مدينة الرياض' },
-  { v: 'riyadh_region', label: 'منطقة الرياض' },
-  { v: 'all', label: 'كل المملكة' },
 ];
 const SORTS = [
   { v: 'newest', label: 'الأحدث إضافة' },
@@ -39,6 +35,7 @@ const store = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.st
 
 export function Dashboard({ savedOnly = false }: { savedOnly?: boolean }) {
   const [geo, setGeo] = useState<Geo | null>(null);
+  const [place, setPlace] = useState('');
   const [focus, setFocus] = useState<Focus>('land');
   const [sort, setSort] = useState('newest');
   const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS);
@@ -59,14 +56,15 @@ export function Dashboard({ savedOnly = false }: { savedOnly?: boolean }) {
     fetch('/api/settings').then((r) => r.json()).then((s) => {
       setUiRefresh(s?.intervals?.uiRefreshSec ?? 60);
       setFocus(load<Focus | null>('focus', null) ?? s?.defaultFocus ?? 'land');
+      setPlace(load<string>('place', ''));
       setGeo(load<Geo | null>('geo', null) ?? s?.defaultGeo ?? 'riyadh_city');
-    }).catch(() => setGeo(load<Geo>('geo', 'riyadh_city')));
+    }).catch(() => { setPlace(load<string>('place', '')); setGeo(load<Geo>('geo', 'riyadh_city')); });
     setSort(load('sort', 'newest'));
   }, []);
 
   const qs = useMemo(() => {
     if (!geo) return null;
-    const p = new URLSearchParams({ geo, focus, sort, page: String(page), pageSize: String(pageSize) });
+    const p = new URLSearchParams({ geo, focus, sort, page: String(page), pageSize: String(pageSize), ...(place && { place }) });
     for (const [k, v] of Object.entries(filters)) if (v) p.set(k, v);
     if (savedOnly) p.set('saved', '1');
     if (quick === 'endingToday') p.set('endingToday', '1');
@@ -74,7 +72,7 @@ export function Dashboard({ savedOnly = false }: { savedOnly?: boolean }) {
     if (quick === 'new24h' || quick === 'endingToday') p.delete('status');
     if (quick === 'live' || quick === 'upcoming') p.set('status', quick);
     return p.toString();
-  }, [geo, focus, sort, filters, page, savedOnly, quick]);
+  }, [geo, place, focus, sort, filters, page, savedOnly, quick]);
 
   const reqId = useRef(0);
   const refresh = useCallback(async (silent = false) => {
@@ -82,7 +80,7 @@ export function Dashboard({ savedOnly = false }: { savedOnly?: boolean }) {
     const id = ++reqId.current;
     if (!silent) setLoading(true);
     try {
-      const [a, s] = await Promise.all([fetch(`/api/auctions?${qs}`).then((r) => r.json()), fetch(`/api/stats?geo=${geo}&focus=${focus}`).then((r) => r.json())]);
+      const [a, s] = await Promise.all([fetch(`/api/auctions?${qs}`).then((r) => r.json()), fetch(`/api/stats?geo=${geo}&focus=${focus}${place ? `&place=${encodeURIComponent(place)}` : ''}`).then((r) => r.json())]);
       if (id !== reqId.current) return;
       if (a.error) throw new Error(a.error);
       setData(a); setStats(s);
@@ -91,7 +89,7 @@ export function Dashboard({ savedOnly = false }: { savedOnly?: boolean }) {
     } finally {
       if (id === reqId.current) setLoading(false);
     }
-  }, [qs, geo, focus]);
+  }, [qs, geo, place, focus]);
 
   useEffect(() => { refresh(); }, [refresh]);
   useEffect(() => { if (geo) fetch(`/api/facets?geo=${geo}&focus=${focus}`).then((r) => r.json()).then(setFacets).catch(() => {}); }, [geo, focus]);
@@ -101,7 +99,7 @@ export function Dashboard({ savedOnly = false }: { savedOnly?: boolean }) {
   const sourceNames = useMemo(() => Object.fromEntries((stats?.sources ?? facets?.sources ?? []).map((s) => [s.id, s.name])), [stats, facets]);
 
   const setF = (k: keyof Filters, v: string) => { setFilters((f) => ({ ...f, [k]: v })); setPage(1); };
-  const chooseGeo = (g: Geo) => { setGeo(g); store('geo', g); setPage(1); };
+  const chooseGeo = (g: Geo, p = '') => { setGeo(g); setPlace(p); store('geo', g); store('place', p); setPage(1); };
   const chooseFocus = (f: Focus) => { setFocus(f); store('focus', f); setPage(1); };
   const chooseSort = (s: string) => { setSort(s); store('sort', s); setPage(1); };
 
@@ -142,16 +140,14 @@ export function Dashboard({ savedOnly = false }: { savedOnly?: boolean }) {
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold">{savedOnly ? 'المزادات المحفوظة' : focus === 'land' ? 'مزادات الأراضي' : focus === 'real_estate' ? 'المزادات العقارية' : 'لوحة المزادات'}</h1>
+          <h1 className="text-2xl font-bold">{savedOnly ? 'المزادات المحفوظة' : focus === 'land' ? 'مزادات الأراضي' : focus === 'real_estate' ? 'المزادات العقارية' : 'لوحة المزادات'}{place && <span className="muted font-semibold"> · {place.replace(/^(city|region):/, '')}</span>}</h1>
           <p className="muted text-sm">آخر تحديث <span className="num">{stats?.lastUpdate ? `${timeAgo(stats.lastUpdate)} · ${formatRiyadh(stats.lastUpdate)}` : '—'}</span> بتوقيت الرياض</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <div className="seg" role="group" aria-label="نوع المزادات">
             {FOCUS.map((f) => <button key={f.v} onClick={() => chooseFocus(f.v)} aria-pressed={focus === f.v}>{f.label}</button>)}
           </div>
-          <div className="seg" role="group" aria-label="النطاق الجغرافي">
-            {GEO.map((g) => <button key={g.v} onClick={() => chooseGeo(g.v)} aria-pressed={geo === g.v}>{g.label}</button>)}
-          </div>
+          {geo && <PlacePicker kind="auctions" focus={focus} geo={geo} place={place} onChange={chooseGeo} />}
           <button className="btn btn-primary" onClick={refreshNow} disabled={refreshing}>{refreshing ? 'جاري الطلب…' : 'تحديث الآن'}</button>
         </div>
       </div>

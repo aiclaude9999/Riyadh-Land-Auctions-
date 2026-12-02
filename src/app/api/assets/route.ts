@@ -2,6 +2,7 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db';
 import { handle, json } from '../_util';
 import { assetInsights } from '@/lib/insights';
+import { assetPlaceWhere } from '@/lib/place-filter';
 
 export const dynamic = 'force-dynamic';
 const dnum = (v: unknown) => (v == null ? null : Number(v));
@@ -33,7 +34,9 @@ export const GET = handle(async (req: Request) => {
     { listing: { auction: { category: 'real_estate', ...(statuses && { status: { in: statuses } }) } } },
   ];
   // location of the asset itself; if the asset has no location, fall back to its auction's
-  if (geo !== 'all') and.push({ OR: [{ geoScope: { in: scopes } }, { geoScope: 'unknown', listing: { auction: auctionGeo } }] });
+  const pw = await assetPlaceWhere(sp.get('place'));
+  if (pw) and.push(pw);
+  else if (geo !== 'all') and.push({ OR: [{ geoScope: { in: scopes } }, { geoScope: 'unknown', listing: { auction: auctionGeo } }] });
   const types = list('propertyType');
   if (types?.length) and.push({ propertyType: { in: types } });
   const usages = list('usage');

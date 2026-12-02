@@ -10,6 +10,7 @@ import AssetInsights, { PriceMark } from './AssetInsights';
 import { Cover } from './Cover';
 import { Icon } from './Icon';
 import { Countdown } from './Countdown';
+import { PlacePicker } from './PlacePicker';
 import { STATUS_STYLE } from './format';
 
 interface Pin {
@@ -70,6 +71,7 @@ export default function MapView() {
   const [showMetro, setShowMetro] = useState(true);
   const [metro, setMetro] = useState<MetroLine[] | null>(null);
   const [geo, setGeo] = useState('riyadh_city');
+  const [place, setPlace] = useState('');
   const [category, setCategory] = useState('real_estate');
   const [status, setStatus] = useState('');
   const [types, setTypes] = useState<Set<string>>(new Set());
@@ -122,12 +124,12 @@ export default function MapView() {
     map.current?.setView(g.center, g.zoom);
     setPins(null);
     setSel(null);
-  }, [geo, category, status]);
+  }, [geo, place, category, status]);
   useEffect(() => {
     setErr(null);
-    const qs = new URLSearchParams({ geo, category, ...(status ? { status } : {}) });
+    const qs = new URLSearchParams({ geo, category, ...(status ? { status } : {}), ...(place ? { place } : {}) });
     fetch(`/api/map?${qs}`).then((r) => r.json()).then((d) => (Array.isArray(d) ? setPins(d) : setErr(d.error ?? 'خطأ'))).catch((e) => setErr(String(e)));
-  }, [geo, category, status, tick]);
+  }, [geo, place, category, status, tick]);
 
   const counts = useMemo(() => {
     const c: Record<string, number> = {};
@@ -367,12 +369,10 @@ export default function MapView() {
     <div className="space-y-3">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold">خريطة الأصول</h1>
+          <h1 className="text-2xl font-bold">خريطة الأصول{place && <span className="muted font-semibold"> · {place.replace(/^(city|region):/, '')}</span>}</h1>
           <p className="muted text-sm">{pins ? <><span className="num font-semibold text-[var(--text)]">{shown.length}</span> أصل على الخريطة · اضغط على الدبوس للتفاصيل</> : err ? `تعذر التحميل: ${err}` : 'جاري تحميل الأصول…'}</p>
         </div>
-        <div className="seg" role="group" aria-label="النطاق الجغرافي">
-          {GEO.map((g) => <button key={g.v} onClick={() => setGeo(g.v)} aria-pressed={geo === g.v}>{g.l}</button>)}
-        </div>
+        <PlacePicker kind="assets" geo={geo} place={place} onChange={(g, p) => { setGeo(g); setPlace(p); }} />
       </div>
       <div className="grid gap-3 lg:grid-cols-[320px_1fr]">
         <aside className="card hidden max-h-[calc(100dvh-210px)] min-h-[520px] overflow-y-auto p-4 lg:block">{filters}</aside>

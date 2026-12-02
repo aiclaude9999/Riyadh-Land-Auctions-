@@ -5,7 +5,8 @@
  * Dates are naive UTC ("YYYY-MM-DD HH:MM:SS"; server clock /api/get/datetime is +00:00).
  */
 import { getJson } from '@/lib/http';
-import { mapCategory, mapPropertyType, mapUsage, parseArea, parseMoney, cleanText, uniq, type Category, type Status } from '@/lib/normalize';
+import { mapCategory, mapPropertyType, mapUsage, parseArea, parseMoney, cleanText, uniq, PROPERTY_LABELS, type Category, type PropertyType, type Status } from '@/lib/normalize';
+import { canonicalPlace } from '@/lib/places';
 import { parseUtcNaive } from '@/lib/time';
 import { districtsInText } from '@/lib/geo';
 import type { Connector, RawAsset, RawAuction } from './types';
@@ -59,6 +60,16 @@ export function parseSaudiaProduct(p: any, auctionUrl: string, loc?: { lat: numb
   };
 }
 
+/** Some auctions have no title on the platform ("مزاد 33823"): name them from their single plot. */
+export function untitledName(a: RawAuction) {
+  if (a.title !== `مزاد ${a.externalId}` || !a.assets?.length) return;
+  const x = a.assets[0];
+  const kind = x.propertyType === 'land' ? 'أرض' : x.propertyType && x.propertyType !== 'other' ? PROPERTY_LABELS[x.propertyType as PropertyType] ?? 'عقار' : 'عقار';
+  const area = x.areaSqm ? `${Math.round(x.areaSqm).toLocaleString('en-US')} م²` : null;
+  const city = canonicalPlace(a.city, a.region)?.city ?? a.city;
+  a.title = [[a.assets.length > 1 ? `${a.assets.length} عقارات` : kind, a.assets.length > 1 ? null : area].filter(Boolean).join(' '), city].filter(Boolean).join(' — ');
+}
+
 async function attachProducts(auctions: RawAuction[], log: any) {
   for (const a of auctions.filter((x) => x.category === 'real_estate' && x.status !== 'ended')) {
     try {
@@ -68,6 +79,7 @@ async function attachProducts(auctions: RawAuction[], log: any) {
       ]);
       const locs = new Map<string, { lat: number; lng: number }>((map.data ?? []).filter((m: any) => m.location?.center).map((m: any) => [String(m.prod_id), m.location.center]));
       a.assets = (prods.data?.product_list ?? []).map((p: any) => parseSaudiaProduct(p, a.url, locs.get(String(p.id))));
+      untitledName(a);
     } catch (e: any) {
       log.warn({ auction: a.externalId, err: e.message }, 'saudia products failed — auction kept without assets');
     }

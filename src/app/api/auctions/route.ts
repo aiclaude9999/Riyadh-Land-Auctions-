@@ -1,12 +1,17 @@
 import { prisma } from '@/lib/db';
 import { buildOrder, buildWhere, defaultStatusFor, parseQuery } from '@/lib/query';
+import { auctionPlaceWhere } from '@/lib/place-filter';
 import { handle, json } from '../_util';
 
 export const dynamic = 'force-dynamic';
 
 export const GET = handle(async (req: Request) => {
-  const q = defaultStatusFor(parseQuery(new URL(req.url).searchParams));
-  const where = buildWhere(q);
+  const sp = new URL(req.url).searchParams;
+  const pw = await auctionPlaceWhere(sp.get('place'));
+  // a chosen city/region replaces the Riyadh scope
+  const q = defaultStatusFor(parseQuery(sp));
+  if (pw) q.geo = 'all';
+  const where = pw ? { AND: [buildWhere(q), pw] } : buildWhere(q);
   const [total, items] = await Promise.all([
     prisma.auction.count({ where }),
     prisma.auction.findMany({

@@ -2,6 +2,7 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db';
 import { handle, json } from '../_util';
 import { assetInsights } from '@/lib/insights';
+import { assetPlaceWhere } from '@/lib/place-filter';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,11 +20,14 @@ export const GET = handle(async (req: Request) => {
     ...(statuses && { status: { in: statuses } }),
     ...(category !== 'all' && { category }),
   };
+  const pw = await assetPlaceWhere(sp.get('place'));
   const where: Prisma.AssetWhereInput = {
     latitude: { not: null }, longitude: { not: null },
     listing: { auction },
-    ...(geo === 'riyadh_city' && { geoScope: 'riyadh_city' }),
-    ...(geo === 'riyadh_region' && { geoScope: { in: ['riyadh_city', 'riyadh_region'] } }),
+    ...(pw ? { AND: [pw] } : {
+      ...(geo === 'riyadh_city' && { geoScope: 'riyadh_city' }),
+      ...(geo === 'riyadh_region' && { geoScope: { in: ['riyadh_city', 'riyadh_region'] } }),
+    }),
   };
   const rows = await prisma.asset.findMany({
     where, take: 3000,
