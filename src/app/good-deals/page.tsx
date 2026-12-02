@@ -5,7 +5,7 @@ import { GridSkeleton } from '@/components/Skeleton';
 import { useEffect, useState } from 'react';
 import AssetInsights, { PriceMark, AssetNotes } from '@/components/AssetInsights';
 import { Countdown } from '@/components/Countdown';
-import { STATUS_STYLE, fmtArea, fmtMoney, formatRiyadh, statusLabel } from '@/components/format';
+import { STATUS_STYLE, fmtArea, fmtMoney, fmtMoneyShort, formatRiyadh, statusLabel } from '@/components/format';
 
 /** Riyadh land plots whose price per m² is below (or near/above) their district's median land price. */
 export default function GoodDealsPage() {
@@ -62,9 +62,9 @@ export default function GoodDealsPage() {
               </div>
               <div className="muted text-xs">حي {x.insights?.district ?? x.district ?? '—'} · {x.listing.source.name}</div>
               <div className="num grid grid-cols-3 gap-2 rounded-lg bg-[var(--sunk)] px-3 py-2 text-xs">
-                <div><div className="label">المساحة</div><div className="text-[15px] font-bold">{fmtArea(x.areaSqm) ?? '—'}</div></div>
-                <div><div className="label">{x.currentPrice ? 'آخر سعر' : 'الافتتاح'}</div><div className="text-[15px] font-bold">{fmtMoney(x.currentPrice ?? x.startPrice) ?? '—'}</div></div>
-                <div><div className="label">العربون</div><div className="text-[15px] font-bold">{fmtMoney(x.deposit) ?? '—'}</div></div>
+                <div><div className="label">المساحة</div><div className="fig whitespace-nowrap text-[16px]">{fmtArea(x.areaSqm) ?? '—'}</div></div>
+                <div><div className="label">{x.currentPrice ? 'آخر سعر' : 'الافتتاح'} (ر.س)</div><div className="fig whitespace-nowrap text-[16px]">{fmtMoneyShort(x.currentPrice ?? x.startPrice) ?? '—'}</div></div>
+                <div><div className="label">العربون (ر.س)</div><div className="fig whitespace-nowrap text-[16px]">{fmtMoneyShort(x.deposit) ?? '—'}</div></div>
               </div>
               <AssetInsights ins={x.insights} area={x.areaSqm} price={x.currentPrice ?? x.startPrice} deposit={x.deposit} asset={x} />
               <AssetNotes description={x.description} notes={x.notes} />

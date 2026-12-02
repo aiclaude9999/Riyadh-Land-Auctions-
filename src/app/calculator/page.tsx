@@ -65,7 +65,7 @@ function Calculator() {
   const big = (label: string, v: string, sub?: string, accent = false) => (
     <div className={`rounded-xl px-4 py-3 ${accent ? 'bg-[var(--accent)] text-[var(--accent-ink)]' : 'bg-[var(--sunk)]'}`}>
       <div className={`text-xs font-semibold ${accent ? 'opacity-80' : 'muted'}`}>{label}</div>
-      <div className="num text-[28px] font-bold leading-tight tracking-tight">{v} <span className="text-sm font-semibold opacity-70">ريال</span></div>
+      <div className="fig text-[30px] leading-tight">{v} <span className="text-sm font-semibold opacity-70">ريال</span></div>
       {sub && <div className={`text-xs ${accent ? 'opacity-80' : 'muted'}`}>{sub}</div>}
     </div>
   );
@@ -134,7 +134,7 @@ function Calculator() {
             {isFinite(r.maxBid) ? (
               <div className="rounded-xl border-2 border-[var(--accent)] px-4 py-3">
                 <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--accent)]"><Icon name="target" size={15} />حد أعلى مقترح للمزايدة</div>
-                <div className="num text-[26px] font-bold leading-tight">{sar(r.maxBid)} <span className="text-sm font-semibold opacity-70">ريال</span></div>
+                <div className="fig text-[28px] leading-tight">{sar(r.maxBid)} <span className="text-sm font-semibold opacity-70">ريال</span></div>
                 <div className="muted text-xs">= سعر متر الحي × المساحة ÷ (1 + التكاليف). أعلى منه يعني دفع أكثر من وسيط الحي.</div>
                 {r.p > 0 && <div className={`mt-1 text-xs font-semibold ${r.p > r.maxBid ? 'text-[var(--danger)]' : 'text-[var(--accent)]'}`}>{r.p > r.maxBid ? `سعرك أعلى من الحد بـ ${sar(r.p - r.maxBid)} ريال` : `سعرك أقل من الحد بـ ${sar(r.maxBid - r.p)} ريال`}</div>}
               </div>

@@ -345,7 +345,7 @@ export default function MapView() {
           <Link href={`/auctions/${sel.a.id}`} className="line-clamp-2 text-[14px] font-bold leading-snug hover:text-[var(--accent)]">{sel.t ?? sel.a.title}</Link>
           <div className="muted truncate">{[sel.d && `حي ${String(sel.d).replace(/^حي\s+/, '')}`, sel.ci].filter(Boolean).join('، ') || '—'} · {SOURCE[sel.src] ?? sel.src}</div>
           <div className="num grid grid-cols-3 gap-1 rounded-lg bg-[var(--sunk)] px-2 py-1.5">
-            <div><div className="label">المساحة</div><div className="font-bold">{fmtArea(sel.ar) ?? '—'}</div></div>
+            <div><div className="label">المساحة</div><div className="fig">{fmtArea(sel.ar) ?? '—'}</div></div>
             <div><div className="label">{sel.cur ? 'آخر سعر' : 'الافتتاح'}</div><div className="font-bold">{fmtMoney(sel.p) ?? '—'}</div></div>
             <div><div className="label">العربون</div><div className="font-bold">{fmtMoney(sel.dp) ?? '—'}</div></div>
           </div>

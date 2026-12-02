@@ -49,6 +49,12 @@ export const GET = handle(async (req: Request) => {
   if (price) and.push({ OR: [{ currentPrice: price }, { currentPrice: null, startPrice: price }] });
   const district = sp.get('district');
   if (district) and.push({ OR: [{ district: { contains: district, mode: 'insensitive' } }, { title: { contains: district, mode: 'insensitive' } }] });
+  // quick chips: closing within N days, corner plots, map area
+  const endDays = num('endDays');
+  if (endDays) and.push({ listing: { auction: { endAt: { gte: new Date(), lt: new Date(Date.now() + endDays * 86_400_000) } } } });
+  if (sp.get('corner') === '1') and.push({ corner: true });
+  const bbox = sp.get('bbox')?.split(',').map(Number);
+  if (bbox?.length === 4 && bbox.every(isFinite)) and.push({ latitude: { gte: bbox[0], lte: bbox[2] }, longitude: { gte: bbox[1], lte: bbox[3] } });
   const q = sp.get('q');
   if (q) and.push({ OR: [{ title: { contains: q, mode: 'insensitive' } }, { listing: { auction: { title: { contains: q, mode: 'insensitive' } } } }, { listing: { auction: { organizer: { contains: q, mode: 'insensitive' } } } }] });
 
@@ -64,6 +70,17 @@ export const GET = handle(async (req: Request) => {
   const page = Math.max(1, Number(sp.get('page') ?? 1) || 1);
   const pageSize = Math.min(100, Math.max(1, Number(sp.get('pageSize') ?? 30) || 30));
   const where = { AND: and };
+  // "below the district price" is computed (not stored): check every match, then page in memory
+  if (sp.get('below') === '1') {
+    const all = await prisma.asset.findMany({
+      where, orderBy, take: 2000,
+      include: { listing: { select: { sourceId: true, url: true, source: { select: { name: true } }, auction: { select: { id: true, title: true, status: true, startAt: true, endAt: true, organizer: true } } } } },
+    });
+    const hits = all.map((x) => ({ ...x, insights: assetInsights({ ...x, startPrice: dnum(x.startPrice), currentPrice: dnum(x.currentPrice) }) })).filter((x) => x.insights?.verdict === 'below');
+    const byT: Record<string, number> = {};
+    hits.forEach((x) => { const k = x.propertyType ?? 'unknown'; byT[k] = (byT[k] ?? 0) + 1; });
+    return json({ total: hits.length, page, pageSize, items: hits.slice((page - 1) * pageSize, page * pageSize), byType: byT });
+  }
   const [total, items, byType] = await Promise.all([
     prisma.asset.count({ where }),
     prisma.asset.findMany({

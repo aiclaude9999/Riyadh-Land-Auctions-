@@ -14,7 +14,7 @@ export function Cover({ src, ratio, figure, caption, children }: { src?: string 
         <img src={src} alt="" loading="lazy" referrerPolicy="no-referrer" className="h-full w-full object-cover" onError={() => setBroken(true)} />
       ) : (
         <div className="absolute inset-x-0 bottom-0 flex flex-col px-3 pb-3">
-          {figure && <span className="num text-[28px] font-bold leading-none tracking-tight">{figure}</span>}
+          {figure && <span className="fig text-[30px] leading-none">{figure}</span>}
           {caption && <span className="muted mt-1.5 text-xs font-semibold">{caption}</span>}
         </div>
       )}

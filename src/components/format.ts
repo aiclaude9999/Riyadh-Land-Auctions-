@@ -15,6 +15,14 @@ export const CAT_ICON: Record<string, string> = { real_estate: '🏠', vehicle: 
 
 const money = new Intl.NumberFormat('ar-SA-u-nu-latn', { maximumFractionDigits: 0 });
 export const fmtMoney = (n?: number | null) => (n == null ? null : `${money.format(n)} ر.س`);
+/** Compact money for narrow figure boxes: 1,900,000 → "1.9 مليون", 850,000 → "850 ألف". */
+export const fmtMoneyShort = (n?: number | null) => {
+  if (n == null || !isFinite(Number(n))) return null;
+  const v = Number(n);
+  if (v >= 1e6) return `${(v / 1e6).toFixed(v >= 1e8 ? 0 : v >= 1e7 ? 1 : 2).replace(/\.?0+$/, '')} مليون`;
+  if (v >= 1e3) return `${Math.round(v / 1e3).toLocaleString('en-US')} ألف`;
+  return money.format(v);
+};
 
 export function timeAgo(d?: string | null): string {
   if (!d) return 'لم يتم بعد';

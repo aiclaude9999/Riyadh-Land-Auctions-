@@ -1,6 +1,8 @@
 'use client';
+import Link from 'next/link';
 import { GridSkeleton } from './Skeleton';
 import { PlacePicker } from './PlacePicker';
+import { AUCTION_CHIPS, QuickChips, chipParams } from './QuickChips';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AuctionCard, type AuctionItem } from './AuctionCard';
 import { SOURCE_STATUS, catLabel, formatRiyadh, timeAgo } from './format';
@@ -26,7 +28,7 @@ const EMPTY_FILTERS = { q: '', category: '', source: '', status: '', city: '', d
 type Filters = typeof EMPTY_FILTERS;
 
 interface Stats {
-  total: number; live: number; upcoming: number; endingToday: number; new24h: number; lastUpdate: string | null;
+  total: number; live: number; upcoming: number; endingToday: number; new24h: number; newSinceVisit?: number; savedSoon?: number; since?: string; lastUpdate: string | null;
   sources: { id: string; name: string; status: string; lastSuccessAt: string | null; lastError: string | null; enabled: boolean }[];
 }
 
@@ -39,7 +41,21 @@ export function Dashboard({ savedOnly = false }: { savedOnly?: boolean }) {
   const [focus, setFocus] = useState<Focus>('land');
   const [sort, setSort] = useState('newest');
   const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS);
+  const [chips, setChips] = useState<string[]>([]);
   const [quick, setQuick] = useState<'' | 'endingToday' | 'new24h' | 'live' | 'upcoming'>('');
+  // "since your last visit": remembered per device; the previous visit stays fixed for this browser session
+  const [since, setSince] = useState<string | null>(null);
+  const [below, setBelow] = useState<number | null>(null);
+  useEffect(() => {
+    let prev: string | null = null;
+    try {
+      const kept = sessionStorage.getItem('visitPrev');
+      if (kept !== null) prev = kept || null;
+      else { prev = localStorage.getItem('lastVisit'); sessionStorage.setItem('visitPrev', prev ?? ''); }
+      localStorage.setItem('lastVisit', new Date().toISOString());
+    } catch { /* private mode: fall back to 24 h */ }
+    setSince(prev ?? new Date(Date.now() - 86_400_000).toISOString());
+  }, []);
   const [page, setPage] = useState(1);
   const [showFilters, setShowFilters] = useState(false);
   const [data, setData] = useState<{ total: number; items: AuctionItem[] } | null>(null);
@@ -66,13 +82,14 @@ export function Dashboard({ savedOnly = false }: { savedOnly?: boolean }) {
     if (!geo) return null;
     const p = new URLSearchParams({ geo, focus, sort, page: String(page), pageSize: String(pageSize), ...(place && { place }) });
     for (const [k, v] of Object.entries(filters)) if (v) p.set(k, v);
+    for (const [k, v] of Object.entries(chipParams(AUCTION_CHIPS, chips))) p.set(k, v);
     if (savedOnly) p.set('saved', '1');
     if (quick === 'endingToday') p.set('endingToday', '1');
-    if (quick === 'new24h') p.set('newSince', new Date(Date.now() - 86_400_000).toISOString());
+    if (quick === 'new24h') p.set('newSince', since ?? new Date(Date.now() - 86_400_000).toISOString());
     if (quick === 'new24h' || quick === 'endingToday') p.delete('status');
     if (quick === 'live' || quick === 'upcoming') p.set('status', quick);
     return p.toString();
-  }, [geo, place, focus, sort, filters, page, savedOnly, quick]);
+  }, [geo, place, focus, sort, filters, page, savedOnly, quick, since, chips]);
 
   const reqId = useRef(0);
   const refresh = useCallback(async (silent = false) => {
@@ -80,7 +97,7 @@ export function Dashboard({ savedOnly = false }: { savedOnly?: boolean }) {
     const id = ++reqId.current;
     if (!silent) setLoading(true);
     try {
-      const [a, s] = await Promise.all([fetch(`/api/auctions?${qs}`).then((r) => r.json()), fetch(`/api/stats?geo=${geo}&focus=${focus}${place ? `&place=${encodeURIComponent(place)}` : ''}`).then((r) => r.json())]);
+      const [a, s] = await Promise.all([fetch(`/api/auctions?${qs}`).then((r) => r.json()), fetch(`/api/stats?geo=${geo}&focus=${focus}${place ? `&place=${encodeURIComponent(place)}` : ''}${since ? `&since=${encodeURIComponent(since)}` : ''}`).then((r) => r.json())]);
       if (id !== reqId.current) return;
       if (a.error) throw new Error(a.error);
       setData(a); setStats(s);
@@ -89,9 +106,13 @@ export function Dashboard({ savedOnly = false }: { savedOnly?: boolean }) {
     } finally {
       if (id === reqId.current) setLoading(false);
     }
-  }, [qs, geo, place, focus]);
+  }, [qs, geo, place, focus, since]);
 
   useEffect(() => { refresh(); }, [refresh]);
+  useEffect(() => {
+    if (geo !== 'riyadh_city' || place || savedOnly) { setBelow(null); return; }
+    fetch('/api/good-deals?verdict=below').then((r) => r.json()).then((d) => setBelow(typeof d.total === 'number' ? d.total : null)).catch(() => setBelow(null));
+  }, [geo, place, savedOnly]);
   useEffect(() => { if (geo) fetch(`/api/facets?geo=${geo}&focus=${focus}`).then((r) => r.json()).then(setFacets).catch(() => {}); }, [geo, focus]);
   // UI auto-refresh from the database (default every 60s)
   useEffect(() => { const t = setInterval(() => refresh(true), uiRefresh * 1000); return () => clearInterval(t); }, [refresh, uiRefresh]);
@@ -128,11 +149,13 @@ export function Dashboard({ savedOnly = false }: { savedOnly?: boolean }) {
   const pages = data ? Math.max(1, Math.ceil(data.total / pageSize)) : 1;
   const okSources = stats?.sources.filter((s) => s.status === 'ok').length ?? 0;
 
-  const Stat = ({ label, value, k, alert }: { label: string; value?: number; k: typeof quick; alert?: boolean }) => (
-    <button onClick={() => { setQuick(quick === k ? '' : k); setPage(1); }} aria-pressed={quick === k && !!k}
-      className={`flex min-w-0 flex-col items-start gap-0.5 px-4 py-3 text-right transition-colors hover:bg-[var(--sunk)] ${quick === k && k ? 'bg-[var(--accent-soft)]' : ''}`}>
-      <span className="label truncate">{label}</span>
-      <span className={`num text-[26px] font-bold leading-tight ${alert && value ? 'text-[var(--danger)]' : quick === k && k ? 'text-[var(--accent)]' : ''}`}>{value ?? '—'}</span>
+  const scopeName = place ? place.replace(/^(city|region):/, '') : geo === 'riyadh_region' ? 'منطقة الرياض' : geo === 'all' ? 'المملكة' : 'مدينة الرياض';
+  const Tile = ({ label, value, k, alert, sub }: { label: string; value?: number; k: typeof quick; alert?: boolean; sub?: string }) => (
+    <button onClick={() => { setQuick(quick === k ? '' : k); setPage(1); }} aria-pressed={quick === k}
+      className={`press flex min-w-0 flex-col items-start rounded-xl px-3.5 py-2.5 text-right transition-colors ${quick === k ? 'bg-[var(--card)] text-[var(--text)]' : 'bg-[var(--hero-tile)] hover:bg-white/20'}`}>
+      <span className={`fig text-[28px] leading-tight ${alert && value ? (quick === k ? 'text-[var(--danger)]' : 'text-[#ffb4a8]') : quick === k ? 'text-[var(--accent)]' : 'text-[var(--hero-fig)]'}`}>{value ?? '—'}</span>
+      <span className="text-[12.5px] font-semibold opacity-90">{label}</span>
+      {sub && <span className="text-[11px] opacity-70">{sub}</span>}
     </button>
   );
 
@@ -153,24 +176,35 @@ export function Dashboard({ savedOnly = false }: { savedOnly?: boolean }) {
       </div>
 
       {!savedOnly && (
-        <div className="card grid grid-cols-2 divide-[var(--border)] overflow-hidden sm:grid-cols-3 lg:grid-cols-6 lg:divide-x lg:divide-x-reverse">
-          <Stat label="المزادات النشطة" value={stats?.total} k="" />
-          <Stat label="جارية الآن" value={stats?.live} k="live" />
-          <Stat label="قادمة" value={stats?.upcoming} k="upcoming" />
-          <Stat label="تنتهي اليوم" value={stats?.endingToday} k="endingToday" alert />
-          <Stat label="جديدة خلال 24 ساعة" value={stats?.new24h} k="new24h" />
-          <a href="/sources" className="flex flex-col items-start gap-0.5 px-4 py-3 transition-colors hover:bg-[var(--sunk)]">
-            <span className="label">المنصات تعمل</span>
-            <span className="num text-[26px] font-bold leading-tight">{okSources}<span className="muted text-base font-semibold"> من {stats?.sources.length ?? 0}</span></span>
-            <span className="flex gap-1" aria-hidden="true">
-              {stats?.sources.map((s) => <span key={s.id} title={`${s.name}: ${SOURCE_STATUS[s.status]?.label ?? s.status}`} className={`h-1.5 w-1.5 rounded-full ${SOURCE_STATUS[s.status]?.cls ?? 'bg-zinc-400'}`} />)}
-            </span>
-          </a>
-        </div>
+        <section className="rise overflow-hidden rounded-2xl bg-[var(--hero)] p-4 text-[var(--hero-ink)] sm:p-5" aria-label="ملخص اليوم">
+          <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+            <div className="min-w-0">
+              <div className="text-[13px] font-semibold opacity-80">اليوم في {scopeName}</div>
+              <p className="mt-1 font-[family-name:var(--font-display)] text-[clamp(20px,2.3vw,27px)] font-bold leading-snug">
+                <span className="fig text-[1.25em] text-[var(--hero-fig)]">{stats?.total ?? '—'}</span> مزاد{focus === 'land' ? ' أراضٍ' : focus === 'real_estate' ? ' عقاري' : ''} نشط
+                {below != null && below > 0 && <>، منها <Link href="/good-deals" className="underline decoration-[var(--hero-fig)] decoration-2 underline-offset-4"><span className="fig text-[1.25em] text-[var(--hero-fig)]">{below}</span> قطعة أقل من سعر الحي</Link></>}
+              </p>
+              <Link href="/sources" className="mt-1 inline-block text-xs opacity-75 hover:opacity-100">
+                المنصات تعمل: <span className="num">{okSources} من {stats?.sources.length ?? 0}</span> · آخر تحديث {stats?.lastUpdate ? timeAgo(stats.lastUpdate) : '—'}
+              </Link>
+            </div>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:w-[560px] lg:flex-none">
+              <Tile label="جارية الآن" value={stats?.live} k="live" />
+              <Tile label="تنتهي اليوم" value={stats?.endingToday} k="endingToday" alert />
+              <Tile label="جديدة منذ زيارتك" value={stats?.newSinceVisit ?? stats?.new24h} k="new24h" sub={since ? timeAgo(since) : undefined} />
+              <Link href="/saved" className="press flex min-w-0 flex-col items-start rounded-xl bg-[var(--hero-tile)] px-3.5 py-2.5 transition-colors hover:bg-white/20">
+                <span className={`fig text-[28px] leading-tight ${stats?.savedSoon ? 'text-[#ffb4a8]' : 'text-[var(--hero-fig)]'}`}>{stats?.savedSoon ?? '—'}</span>
+                <span className="text-[12.5px] font-semibold opacity-90">محفوظاتك تغلق قريباً</span>
+                <span className="text-[11px] opacity-70">خلال 3 أيام</span>
+              </Link>
+            </div>
+          </div>
+        </section>
       )}
 
       {msg && <div className="card border-brand-500 p-3 text-sm">{msg} <button className="muted mr-2" onClick={() => setMsg(null)}>✕</button></div>}
 
+      {!savedOnly && <QuickChips chips={AUCTION_CHIPS} on={chips} onChange={(n) => { setChips(n); setPage(1); }} />}
       <div className="card space-y-3 p-3">
         <div className="flex flex-wrap items-center gap-2">
           <input className="input max-w-sm flex-1" placeholder="بحث بالاسم أو الجهة أو الموقع..." value={filters.q} onChange={(e) => setF('q', e.target.value)} />

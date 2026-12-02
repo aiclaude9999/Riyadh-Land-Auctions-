@@ -22,7 +22,7 @@ export function AuctionCard({ a, sourceNames, onToggleSave }: { a: AuctionItem; 
   const sources = [...new Map(a.listings.map((l) => [l.sourceId, l])).values()];
   const landLine = a.landCount ? `${a.landCount} ${a.landCount === 1 ? 'قطعة أرض' : a.landCount <= 10 ? 'قطع أراضٍ' : 'قطعة أرض'}` : 'أراضٍ';
   const row = (k: string, v: React.ReactNode, strong = false) => (
-    <div className="flex items-baseline justify-between gap-2"><span className="muted">{k}</span><span className={`num ${strong ? 'text-[15px] font-bold' : ''}`}>{v}</span></div>
+    <div className="flex items-baseline justify-between gap-2"><span className="muted">{k}</span><span className={strong ? 'fig text-[16px]' : 'num'}>{v}</span></div>
   );
   return (
     <article className="card lift flex flex-col overflow-hidden">

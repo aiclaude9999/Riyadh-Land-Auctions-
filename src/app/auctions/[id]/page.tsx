@@ -5,10 +5,11 @@ import { use, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Countdown } from '@/components/Countdown';
 import { Cover } from '@/components/Cover';
+import { Gallery } from '@/components/Gallery';
 import { Icon } from '@/components/Icon';
 import { PageSkeleton } from '@/components/Skeleton';
 import { PriceMark } from '@/components/AssetInsights';
-import { STATUS_STYLE, catLabel, fmtArea, fmtMoney, formatRiyadh, propertyLabel, statusLabel, timeAgo, usageLabel } from '@/components/format';
+import { STATUS_STYLE, catLabel, fmtArea, fmtMoney, fmtMoneyShort, formatRiyadh, propertyLabel, statusLabel, timeAgo, usageLabel } from '@/components/format';
 
 const FIELD: Record<string, string> = { startAt: 'موعد البدء', endAt: 'موعد الإغلاق', currentPrice: 'السعر المعروض', status: 'الحالة' };
 const GEO_LABEL: Record<string, string> = { riyadh_city: 'مدينة الرياض', riyadh_region: 'منطقة الرياض', other: 'خارج منطقة الرياض', unknown: 'غير محدد' };
@@ -17,6 +18,7 @@ export default function AuctionPage({ params }: { params: Promise<{ id: string }
   const { id } = use(params);
   const [a, setA] = useState<any>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [gal, setGal] = useState<number | null>(null);
   const load = () => fetch(`/api/auctions/${id}`).then((r) => r.json()).then((d) => (d.error ? setErr(d.error) : setA(d))).catch((e) => setErr(String(e)));
   useEffect(() => { load(); const t = setInterval(load, 60_000); return () => clearInterval(t); }, [id]); // eslint-disable-line
 
@@ -54,30 +56,38 @@ export default function AuctionPage({ params }: { params: Promise<{ id: string }
   const fact = (label: string, value: React.ReactNode, sub?: React.ReactNode) => (
     <div className="rounded-lg bg-[var(--sunk)] px-3 py-2.5">
       <div className="label">{label}</div>
-      <div className="num text-lg font-bold leading-snug">{value}</div>
+      <div className="fig text-xl leading-snug">{value}</div>
       {sub && <div className="muted text-[11px]">{sub}</div>}
     </div>
   );
   const sources = a.listings as any[];
+  // every photo of the auction and its plots, once
+  const photos: string[] = [...new Set<string>([...(a.images ?? []), ...assets.flatMap((x: any) => x.images ?? [])])];
+  const main = assets.find((x: any) => x.propertyType === 'land') ?? assets[0];
+  const calcQs = new URLSearchParams({ ...(a.currentPrice ?? a.startPrice ? { price: String(Math.round(Number(a.currentPrice ?? a.startPrice))) } : {}),
+    ...(main?.areaSqm ? { area: String(Math.round(main.areaSqm)) } : {}), ...(a.deposit ? { deposit: String(Math.round(Number(a.deposit))) } : {}),
+    ...(main?.insights?.benchPpm ? { bench: String(main.insights.benchPpm) } : {}) });
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 pb-20 md:pb-0">
       <Link href="/" className="muted inline-flex items-center gap-1 text-sm hover:text-[var(--text)]">→ العودة للمزادات</Link>
 
       {/* hero: the picture large, the facts that decide a bid beside it */}
       <section className="rise grid gap-4 lg:grid-cols-5">
         <div className="min-w-0 lg:col-span-3">
-          <div className="card overflow-hidden">
+          <button className="card group relative block w-full overflow-hidden text-right" onClick={() => photos.length && setGal(0)} disabled={!photos.length} aria-label={photos.length ? `عرض الصور (${photos.length})` : undefined}>
             <Cover src={a.images[0]} ratio="aspect-[16/10]" figure={a.landAreaSqm ? fmtArea(a.landAreaSqm) : null}
-              caption={a.hasLand ? `${a.landCount ?? ''} ${a.landCount === 1 ? 'قطعة أرض' : 'قطع أراضٍ'}`.trim() : catLabel(a.category)} />
-          </div>
-          {a.images.length > 1 && (
+              caption={a.hasLand ? `${a.landCount ?? ''} ${a.landCount === 1 ? 'قطعة أرض' : 'قطع أراضٍ'}`.trim() : catLabel(a.category)}>
+              {photos.length > 0 && <span className="absolute bottom-3 left-3 rounded-full bg-black/60 px-3 py-1.5 text-xs font-semibold text-white transition-colors group-hover:bg-black/75">عرض الصور · <span className="num">{photos.length}</span></span>}
+            </Cover>
+          </button>
+          {photos.length > 1 && (
             <div className="mt-2 flex gap-2 overflow-x-auto pb-1">
-              {a.images.slice(1, 9).map((src: string) => (
-                <a key={src} href={src} target="_blank" rel="noreferrer" className="flex-none overflow-hidden rounded-lg border border-[var(--border)]">
+              {photos.slice(1, 10).map((src, k) => (
+                <button key={src} onClick={() => setGal(k + 1)} className="press flex-none overflow-hidden rounded-lg border border-[var(--border)]" aria-label={`صورة ${k + 2}`}>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={src} alt="" className="h-16 w-24 object-cover" referrerPolicy="no-referrer" onError={(e) => (e.currentTarget.parentElement!.style.display = 'none')} />
-                </a>
+                  <img src={src} alt="" className="h-16 w-24 object-cover" referrerPolicy="no-referrer" loading="lazy" onError={(e) => (e.currentTarget.parentElement!.style.display = 'none')} />
+                </button>
               ))}
             </div>
           )}
@@ -148,9 +158,9 @@ export default function AuctionPage({ params }: { params: Promise<{ id: string }
                           <span>· {x.sourceName}</span>
                         </div>
                         <div className="num grid grid-cols-3 gap-2 rounded-lg bg-[var(--sunk)] px-3 py-2">
-                          <div><div className="label">المساحة</div><div className="text-[15px] font-bold">{fmtArea(x.areaSqm) ?? '—'}</div></div>
-                          <div><div className="label">{x.currentPrice ? 'آخر سعر' : 'الافتتاح'}</div><div className="text-[15px] font-bold">{fmtMoney(x.currentPrice ?? x.startPrice) ?? '—'}</div></div>
-                          <div><div className="label">العربون</div><div className="text-[15px] font-bold">{fmtMoney(x.deposit) ?? '—'}</div></div>
+                          <div><div className="label">المساحة</div><div className="fig whitespace-nowrap text-[16px]">{fmtArea(x.areaSqm) ?? '—'}</div></div>
+                          <div><div className="label">{x.currentPrice ? 'آخر سعر' : 'الافتتاح'} (ر.س)</div><div className="fig whitespace-nowrap text-[16px]">{fmtMoneyShort(x.currentPrice ?? x.startPrice) ?? '—'}</div></div>
+                          <div><div className="label">العربون (ر.س)</div><div className="fig whitespace-nowrap text-[16px]">{fmtMoneyShort(x.deposit) ?? '—'}</div></div>
                         </div>
                         <AssetNotes description={x.description} notes={x.notes} clamp={false} />
                         <AssetInsights ins={x.insights} area={x.areaSqm} price={x.currentPrice ?? x.startPrice} deposit={x.deposit} asset={x} />
@@ -198,6 +208,15 @@ export default function AuctionPage({ params }: { params: Promise<{ id: string }
           </div>
         </aside>
       </div>
+      {/* phone: the three actions always in reach, above the tab bar */}
+      <div className="fixed inset-x-0 z-[1050] border-t border-[var(--border)] bg-[var(--card)] px-3 py-2 md:hidden" style={{ bottom: 'calc(64px + env(safe-area-inset-bottom, 0px))' }}>
+        <div className="mx-auto flex max-w-md gap-2">
+          <button className={`btn press flex-1 ${a.saved ? '' : 'btn-primary'}`} onClick={toggle} aria-pressed={!!a.saved}><Icon name="star" size={16} fill={!!a.saved} />{a.saved ? 'محفوظ' : 'حفظ'}</button>
+          <Link href={`/calculator?${calcQs}`} className="btn press flex-1"><Icon name="target" size={16} />الحاسبة</Link>
+          {sources[0] && <a href={sources[0].url} target="_blank" rel="noreferrer" className="btn press flex-1"><Icon name="external" size={15} />المنصة</a>}
+        </div>
+      </div>
+      {gal != null && <Gallery images={photos} start={gal} onClose={() => setGal(null)} />}
     </div>
   );
 }
